@@ -13,15 +13,9 @@ import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { getTmdbLanguage } from '@/app/i18n'
 import { AdminGlyph } from '@/features/admin/admin-glyphs'
-import {
-  AdminBar,
-  AdminMain,
-  adminButtonClass,
-  adminButtonLightClass,
-  formatSize,
-  spokenDay,
-} from '@/features/admin/admin-ui'
+import { AdminBar, AdminMain, adminButtonClass, adminButtonLightClass, spokenDay } from '@/features/admin/admin-ui'
 import { Segments } from '@/features/title/films-chrome'
+import { formatSize } from '@/shared/lib/format-size'
 import { useMediaSearch } from '@/shared/lib/hooks/use-media-queries'
 import {
   useMatchScanFile,
@@ -75,7 +69,7 @@ export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[]
 
   return (
     <>
-      <AdminBar title={t('matchPageTitle')} />
+      <AdminBar title={t('matchPageTitle')} back="/admin/storages" />
       <AdminMain>
         <div className="mb-[18px] flex flex-wrap items-center gap-3">
           <Link to="/admin/storages" className={adminButtonClass}>

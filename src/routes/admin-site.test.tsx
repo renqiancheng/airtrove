@@ -186,6 +186,68 @@ describe('Admin › Site', () => {
     await waitFor(() => expect(patches.at(-1)).toEqual({ stremioLiveStreamLimit: 3 }))
   })
 
+  it('says what the hash cache saves and sends, and turns it off and on [spec: downloads/hash-cache/reporting/switch-shown]', async () => {
+    serveEdition(editionSummary({ account: ACCOUNT }))
+    serveSettings(defaults)
+    let isReporting = true
+    let isCloudUp = false
+    server.use(
+      http.get('/api/hash-cache-settings', () => HttpResponse.json({ isReporting, hitsLeft: 7 })),
+      http.patch('/api/hash-cache-settings', async ({ request }) => {
+        if (!isCloudUp) return HttpResponse.json({ title: 'The hash cache could not be reached' }, { status: 502 })
+        expect(request.headers.get('Content-Type')).toBe('application/merge-patch+json')
+        isReporting = ((await request.json()) as { isReporting: boolean }).isReporting
+        return HttpResponse.json({ isReporting, hitsLeft: 7 })
+      }),
+    )
+    renderApp('/admin/site')
+    const downloads = await screen.findByRole('region', { name: 'Downloads' })
+    expect(await within(downloads).findByText('7 look-ups left')).toBeInTheDocument()
+    const reporting = within(downloads).getByRole('switch', { name: 'Hash cache' })
+    expect(reporting).toBeChecked()
+    expect(reporting).toHaveAccessibleDescription(/saved to your drive instantly.*your nodes share the hashes/u)
+
+    fireEvent.click(reporting)
+    expect(await screen.findByText('Could not save')).toBeInTheDocument()
+    expect(reporting).toBeChecked()
+
+    isCloudUp = true
+    fireEvent.click(reporting)
+    expect(await within(downloads).findByText('7 look-ups left, usable once this is on')).toBeInTheDocument()
+    expect(reporting).not.toBeChecked()
+
+    fireEvent.click(reporting)
+    expect(await within(downloads).findByText('7 look-ups left')).toBeInTheDocument()
+    expect(reporting).toBeChecked()
+  })
+
+  it('says until when reports earn nothing, and that the hash cache cannot be read', async () => {
+    serveEdition(editionSummary({ account: ACCOUNT }))
+    serveSettings(defaults)
+    server.use(
+      http.get('/api/hash-cache-settings', () =>
+        HttpResponse.json({ isReporting: true, hitsLeft: 1, earningSuspendedUntil: '2027-01-20T12:00:00.000Z' }),
+      ),
+    )
+    const { unmount } = renderApp('/admin/site')
+    expect(await screen.findByText(/1 look-up left · None earned until Jan 20/u)).toBeInTheDocument()
+    unmount()
+
+    server.use(http.get('/api/hash-cache-settings', () => new HttpResponse(null, { status: 502 })))
+    renderApp('/admin/site')
+    expect(await screen.findByText(/Cannot be read right now/u)).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Hash cache' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('says nothing about the hash cache without a cloud account', async () => {
+    serveEdition(editionSummary())
+    serveSettings(defaults)
+    renderApp('/admin/site')
+    expect(await screen.findByRole('region', { name: 'Downloads' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Connect cloud account' })).toBeInTheDocument()
+    expect(screen.queryByText('Hash cache')).not.toBeInTheDocument()
+  })
+
   it('shows whether downloads play while they download, and how to turn it on [spec: instance/streaming-state-shown]', async () => {
     serveEdition(editionSummary())
     serveSettings({ ...defaults, streaming: { available: false } })
@@ -346,7 +408,10 @@ describe('Admin › Site', () => {
     expect(within(card).getByRole('button', { name: 'Connect cloud account' })).toBeInTheDocument()
   }, 15_000)
 
-  it('shows the running version and guides updating via Sync fork when a newer release is available [spec: instance/update-notice-guides-sync-fork]', async () => {
+  it.each([
+    '/admin',
+    '/admin/site',
+  ])('only marks on %s that an update is available and shows the changelog in a drawer [spec: instance/update-notice-guides-sync-fork]', async (path) => {
     serveSettings(defaults)
     serveEdition(editionSummary())
     server.use(
@@ -359,7 +424,8 @@ describe('Admin › Site', () => {
             version: '1.2.0',
             tagName: 'v1.2.0',
             url: 'https://github.com/bonaysoft/airtrove/releases/tag/v1.2.0',
-            notes: 'Added guided onboarding and release update notices.',
+            notes:
+              '### Bug Fixes\n\n* **deploy:** make the instance secret ([#765](https://github.com/bonaysoft/airtrove/issues/765))',
             publishedAt: '2026-12-08T00:00:00Z',
           },
           repositoryUrl: 'https://github.com/bonaysoft/airtrove',
@@ -367,25 +433,32 @@ describe('Admin › Site', () => {
       ),
     )
 
-    renderApp('/admin/site')
+    renderApp(path)
 
-    const notice = await screen.findByRole('region', {
-      name: /A newer version of Airtrove is out: v1\.0\.0 → v1\.2\.0/,
-    })
-    expect(within(notice).getByText('Added guided onboarding and release update notices.')).toBeVisible()
-    expect(within(notice).getByText(/choose Sync fork/u)).toBeVisible()
-    expect(within(notice).getByRole('link', { name: 'Sync fork guide' })).toHaveAttribute(
+    const mark = await screen.findByRole('button', { name: 'Update available' })
+    expect(screen.queryByText(/v1\.2\.0/u)).not.toBeInTheDocument()
+    expect(screen.queryByText(/choose Sync fork/u)).not.toBeInTheDocument()
+
+    fireEvent.click(mark)
+    const drawer = await screen.findByRole('dialog', { name: 'Update available' })
+    expect(within(drawer).getByText('v1.0.0 → v1.2.0')).toBeInTheDocument()
+    expect(await within(drawer).findByRole('heading', { name: 'Bug Fixes' })).toBeInTheDocument()
+    expect(within(drawer).getByRole('listitem')).toHaveTextContent('deploy: make the instance secret (#765)')
+    expect(within(drawer).getByRole('link', { name: '#765' })).toHaveAttribute(
+      'href',
+      'https://github.com/bonaysoft/airtrove/issues/765',
+    )
+    expect(
+      within(drawer).getByText(/choose Sync fork.*redeploys automatically and applies any pending migrations/u),
+    ).toBeInTheDocument()
+    expect(within(drawer).getByRole('link', { name: 'Sync fork guide' })).toHaveAttribute(
       'href',
       'https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/syncing-a-fork',
     )
-    expect(
-      within(notice).getByText(/Workers Builds redeploys automatically and applies any pending migrations/u),
-    ).toBeVisible()
-    expect(within(notice).getByRole('link', { name: 'Release notes' })).toHaveAttribute(
+    expect(within(drawer).getByRole('link', { name: 'Release notes' })).toHaveAttribute(
       'href',
       'https://github.com/bonaysoft/airtrove/releases/tag/v1.2.0',
     )
-    expect(screen.getByText('v1.0.0 · abc1234')).toBeVisible()
   })
 
   it('opens the synced license certificate card from the edition header and hides the trigger without one [spec: editions/license-certificate-card]', async () => {

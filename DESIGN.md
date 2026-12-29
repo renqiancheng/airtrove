@@ -208,15 +208,19 @@ The light appearance follows Apple TV's: a neutral white ground with no warm cas
 
 ## Layout
 
-A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the dark appearance, a light grey in the light one; items per the [navigation rail](#navigation-rail)), a floating top bar (back, search, the bell) with no background of its own, and the content column.
+A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the dark appearance, a light grey in the light one; items per the [navigation rail](#navigation-rail)), a top bar (back, search, the bell) on plain `ground`, or floating with no background over a stage, and the content column.
 
 - **Stage:** a title page opens with a full-bleed backdrop at least 88vh tall. A left-and-bottom scrim keeps the info column legible. The info column (max 600px) sits bottom-left: logo art, metadata, status line, play row, version chips, synopsis, credits.
 - **Rails:** horizontal rows of posters (168px wide) and people (132px), snapping, below the stage. Section padding 56px on desktop, 16px on phones.
-- **Phones (≤860px):** the rail becomes a bottom tab bar of the content items. The stage scrim becomes bottom-heavy. The synopsis clamps to two lines, credits hide, version chips scroll horizontally, and the play button takes the remaining width of its row.
+- **Tablets (704 to 1023px, such as an iPad held upright):** the content takes the whole width. A sidebar button starts every top bar and slides the whole rail over the page, 280px wide.
+- **Phones (below 704px):** the rail becomes a bottom tab bar of the four content items, 56px tall above the home indicator. The member's avatar joins the bell in the top bar and opens Settings, whose first page lists everything else the rail holds.
+- **Scrolling:** the shell fills the screen and never moves. Only the page between the top bar and the tab bar scrolls and springs back. A page hands its top bar to the shell with `TopBar`; the floating controls over artwork stay in the page and scroll with it.
+- **Safe areas:** an installed app's status bar is a strip in the page's `ground`, and the page starts below it. Controls keep clear of the camera and the home indicator through the `--safe-*` and `--tab-bar` variables in `globals.css`. Anything fixed to the bottom sits above `--tab-bar`.
+- **Narrow title pages (≤860px):** the stage scrim becomes bottom-heavy. The synopsis clamps to two lines, credits hide, version chips scroll horizontally, and the play button takes the remaining width of its row.
 
 ## Elevation & Depth
 
-Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Floating chrome (top bar, the bell and its panel, search) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
+Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Chrome that floats over artwork (a stage's back button, search and bell) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
 
 **The No-Card Rule.** Content is never boxed into cards on member surfaces. Sections are a heading and a rail.
 
@@ -256,12 +260,16 @@ Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 M
 ### Top bar
 Back, a pill search with ⌘K, and the **bell**: a glass circle carrying the number of unread messages on a `danger` badge (9+ past nine). It opens the inbox panel: the messages newest first, an unread one marked with a `danger` dot, each opening the page it is about, and 全部已读 / Mark all read.
 
+### Transfers
+A release reaches the library in two steps, a download onto the node and then an upload into the storage. The Downloads page, a node's card and the task list show each one as a `TransferRow`, about 53px tall: a small poster, the title over one line of facts, the bar, the speed and icon buttons. Both steps share one bar, the upload in `ready` drawn over the download in `in-flight`, and their speeds take the same colours. A drive that can take a file it already holds has the node read the whole file first; that check fills the bar in pale `ready` and is named 上传前校验, so a finished download never sits at 100% in silence. Transfers that ended or have not started keep the row and say why in place of the bar. All of them sit in one list, moving ones first. What a node gives other downloaders is 做种, never 上传.
+
 ### Admin surfaces
 Admin pages are held to the same bar as member pages; they are operate surfaces, not settings dumps.
 
 - **No page headline or description.** The page title lives in the top bar (with its tabs); the content starts directly with the first section. Don't add a status sentence or explanatory subtitle at the top of a page.
 - **Show the real thing**: posters of the requests waiting, the titles a node is downloading, storage usage split by media kind, an indexer's last 24 hours of health checks, a live sample fetched from each metadata source, each member's recent requests.
 - **Cards per object** (a storage, a node, an indexer, a member) with the object's own numbers; no repeated icon + title + "管理" rows.
+- **A storage card holds everything about its drive.** It answers how full the drive is and with what, where it keeps the library and whether it needs attention. The account, the folder and the state each have their own place and are never joined in one line. The card is not clickable and has no page of its own: an icon beside the folder tells direct playback from relayed and opens the lines, Scan is its one button, the rest is in its ⋯ menu, and a scan's progress and full counts open in a dialog.
 - **Configuration reads as a sentence** where it can, with a live preview of its effect (the fulfilment rule shows what it would pick for a real request).
 - **Hand work gets a workspace**, not a modal: matching unidentified files is a two-pane list + candidates page.
 - **No letter tiles as icons**; generic stroked glyphs only. Media-kind colours (film, series, music, book) are used only in capacity breakdowns.

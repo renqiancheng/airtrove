@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
-import { Navigate, Outlet, useLocation, useMatches, useNavigationType } from 'react-router'
+import { useRef, useState } from 'react'
+import { Navigate, Outlet, useMatches } from 'react-router'
 import { AppSidebar } from '@/app/app-shell/app-sidebar'
 import { AppTopbar } from '@/app/app-shell/app-topbar'
 import { GlobalSearchProvider } from '@/app/app-shell/global-search'
-import { MobileHeader } from '@/app/app-shell/mobile-header'
+import { SidebarDrawer } from '@/app/app-shell/sidebar-drawer'
+import { TabBar } from '@/app/app-shell/tab-bar'
+import { TopBarPlace } from '@/app/app-shell/top-bar'
 import { routeOwnsPageHeader, type TopbarOverride } from '@/app/app-shell/types'
+import { usePageScroll } from '@/app/app-shell/use-page-scroll'
 import { useAuth } from '@/app/providers/auth'
 import { MusicPlayerProvider, useMusicPlayer } from '@/app/providers/music-player'
 import { MiniPlayer } from '@/features/music/mini-player'
@@ -30,39 +33,34 @@ function AuthenticatedShellContent() {
   const [topbarOverride, setTopbarOverride] = useState<TopbarOverride | null>(null)
   const ownsPageHeader = useMatches().some((match) => routeOwnsPageHeader(match.handle))
   const { current, book } = useMusicPlayer()
+  const [topBarPlace, setTopBarPlace] = useState<HTMLElement | null>(null)
+  const page = useRef<HTMLElement | null>(null)
+  usePageScroll(page)
 
   if (isAdmin && onboarding.data?.required) {
     return <Navigate to="/onboarding" replace />
   }
 
   return (
-    <div className="min-h-dvh bg-ground text-ink">
+    <div className="fixed inset-0 flex flex-col bg-ground pr-(--safe-right) pb-(--tab-bar) pl-(--side-bar) text-ink">
       <AppSidebar />
+      <div ref={setTopBarPlace} className="relative z-30 shrink-0" />
       <main
-        className={cn(
-          'relative flex min-h-dvh min-w-0 flex-col lg:pl-[232px]',
-          (current || book) && 'pb-[84px] sm:pb-[96px]',
-        )}
+        ref={page}
+        tabIndex={-1}
+        data-page-scroller
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
       >
-        <MobileHeader />
-        <ScrollToTop />
-        {ownsPageHeader ? null : <AppTopbar override={topbarOverride} />}
-        <Outlet context={{ setTopbarOverride }} />
+        <div className={cn('relative flex min-h-full min-w-0 flex-col', (current || book) && 'pb-[84px] sm:pb-[96px]')}>
+          <TopBarPlace value={topBarPlace}>
+            {ownsPageHeader ? null : <AppTopbar override={topbarOverride} />}
+            <Outlet context={{ setTopbarOverride }} />
+          </TopBarPlace>
+        </div>
       </main>
       <MiniPlayer />
+      <TabBar />
+      <SidebarDrawer />
     </div>
   )
-}
-
-function ScrollToTop() {
-  const location = useLocation()
-  const navigationType = useNavigationType()
-
-  useEffect(() => {
-    const keepScroll = (location.state as { keepScroll?: boolean } | null)?.keepScroll
-    if (navigationType === 'POP' || !location.key || keepScroll) return
-    window.scrollTo({ top: 0, left: 0 })
-  }, [location.key, location.state, navigationType])
-
-  return null
 }

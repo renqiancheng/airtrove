@@ -1,7 +1,7 @@
 import type { InboxMessage } from '@shared/types/notifications'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { openLive, server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 import { isNavigationItemActive, navigationGroups } from './navigation'
@@ -21,6 +21,18 @@ const adminItems = [
   'Site',
 ]
 
+function onPhone() {
+  return vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(width < 44rem)',
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  )
+}
+
 describe('app navigation', () => {
   it('lists content first and shows the Admin group only to administrators, on desktop and phone [spec: auth/admin-pages-hidden]', async () => {
     for (const role of ['admin', 'user'] as const) {
@@ -36,12 +48,23 @@ describe('app navigation', () => {
       expect(menuItems(desktopMenu)).toEqual(expected.items)
       expect(activeItems(desktopMenu)).toEqual(['Books'])
 
-      fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
-      const drawer = await screen.findByRole('dialog')
-      const phoneMenu = within(drawer).getByRole('list', { name: 'Main navigation' })
-      expect(menuGroups(phoneMenu)).toEqual(expected.groups)
-      expect(menuItems(phoneMenu)).toEqual(expected.items)
       view.unmount()
+
+      const phone = onPhone()
+      const phoneView = renderApp('/settings', { role })
+      const tabs = within(await screen.findByRole('navigation', { name: 'Tab bar' })).getAllByRole('link')
+      expect(tabs.map((tab) => tab.textContent)).toEqual(contentItems)
+      const mine = within(screen.getByRole('navigation', { name: 'Mine' })).getAllByRole('link')
+      expect(mine.map((link) => link.textContent)).toEqual(mineItems)
+      const admin = screen.queryByRole('navigation', { name: 'Admin' })
+      expect(
+        admin &&
+          within(admin)
+            .getAllByRole('link')
+            .map((link) => link.textContent),
+      ).toEqual(role === 'admin' ? adminItems : null)
+      phoneView.unmount()
+      phone.mockRestore()
     }
 
     const { router } = renderApp('/requests', { role: 'admin' })
@@ -151,6 +174,7 @@ describe('app navigation', () => {
         downloadBps: tasks
           .filter((task) => task.status === 'running')
           .reduce((sum, task) => sum + task.progress.downloadBps, 0),
+        storageUploadBps: 2048,
       }
     }
     server.use(
@@ -174,38 +198,32 @@ describe('app navigation', () => {
     const { router } = renderApp('/downloads')
 
     await screen.findByRole('heading', { level: 1, name: 'Downloads' })
-    const header = pageHeader('Downloads')
-    expect(await within(header).findByText('1 active · ↓ 512 B/s')).toBeInTheDocument()
-    const statuses = within(header).getByRole('group', { name: 'Status' })
+    const statuses = screen.getByRole('group', { name: 'Status' })
+    expect(await screen.findByText('2 KB/s')).toBeInTheDocument()
+    expect(screen.getAllByText('512 B/s')).toHaveLength(3)
     await waitFor(() =>
       expect(
         within(statuses)
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['All4', 'Downloading1', 'Paused0', 'Completed2', 'Failed1', 'Canceled0']),
+      ).toEqual(['All 4', 'In progress 1', 'Paused 0', 'Completed 2', 'Failed 1', 'Canceled 0']),
     )
-    expect(await screen.findAllByRole('article')).toHaveLength(4)
+    expect(await screen.findAllByRole('listitem', { name: /-/ })).toHaveLength(4)
 
     fireEvent.click(within(statuses).getByRole('button', { name: /^Completed/ }))
-    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByRole('listitem', { name: /-/ })).toHaveLength(2))
     expect(router.state.location.search).toBe('?status=completed')
 
-    fireEvent.click(within(header).getByRole('button', { name: 'Clear completed' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear completed' }))
     await waitFor(() =>
-      expect(within(statuses).getByRole('button', { name: /^Completed/ })).toHaveTextContent('Completed0'),
+      expect(within(statuses).getByRole('button', { name: /^Completed/ })).toHaveTextContent('Completed 0'),
     )
     expect(deleted.sort()).toEqual(['completed-1', 'completed-2'])
-    expect(within(statuses).getByRole('button', { name: /^All/ })).toHaveTextContent('All2')
-    expect(screen.queryAllByRole('article')).toHaveLength(0)
-    expect(within(header).getByRole('button', { name: 'Clear completed' })).toBeDisabled()
+    expect(within(statuses).getByRole('button', { name: /^All/ })).toHaveTextContent('All 2')
+    expect(screen.queryAllByRole('listitem', { name: /-/ })).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Clear completed' })).not.toBeInTheDocument()
   })
 })
-
-function pageHeader(title: string) {
-  const header = screen.getByRole('heading', { level: 1, name: title }).closest('header')
-  if (!header) throw new Error(`Expected the ${title} page header.`)
-  return header
-}
 
 function menuGroups(menu: HTMLElement) {
   return Array.from(menu.querySelectorAll('[data-nav-group-label]'), (label) => label.textContent)
